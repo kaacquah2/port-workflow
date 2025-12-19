@@ -1,0 +1,84 @@
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n_local
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      # Basic Configuration
+      - N8N_PROTOCOL=http
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - WEBHOOK_URL=http://localhost:5678/
+      
+      # Security
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=admin123
+      
+      # Timezone
+      - GENERIC_TIMEZONE=Asia/Singapore
+      - TZ=Asia/Singapore
+      
+      # Execution
+      - EXECUTIONS_MODE=regular
+      
+      # Disable telemetry (optional)
+      - N8N_DIAGNOSTICS_ENABLED=false
+      
+      # Editor URL
+      - N8N_EDITOR_BASE_URL=http://localhost:5678
+      
+    volumes:
+      # Persist n8n data
+      - n8n_data:/home/node/.n8n
+      
+      # Mount workflow files for easy import/export
+      - ./n8n-workflows:/workflows
+      
+    networks:
+      - n8n_network
+      - app_network
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:5678/healthz || curl -f http://localhost:5678/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  n8n-workflow-importer:
+    image: node:18-alpine
+    container_name: n8n_workflow_importer
+    restart: "no"
+    depends_on:
+      n8n:
+        condition: service_healthy
+    env_file:
+      - .env.local
+    environment:
+      - N8N_URL=http://n8n:5678
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=admin123
+      - WORKFLOWS_DIR=/workflows
+    volumes:
+      - ./n8n-workflows:/workflows
+    networks:
+      - n8n_network
+    command: >
+      sh -c "
+        apk add --no-cache curl &&
+        cd /workflows &&
+        node import-workflows.js
+      "
+
+networks:
+  n8n_network:
+    driver: bridge
+  app_network:
+    driver: bridge
+    external: false
+
+volumes:
+  n8n_data:
+    driver: local

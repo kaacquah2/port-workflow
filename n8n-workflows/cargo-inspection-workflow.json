@@ -1,0 +1,242 @@
+{
+    "name": "Cargo Inspection Workflow",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "cargo-inspection",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "c1e2f3a4-5b6c-7d8e-9f0a-1b2c3d4e5f6a",
+            "name": "Webhook - Cargo Inspection",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1.1,
+            "position": [
+                240,
+                300
+            ],
+            "webhookId": "cargo-inspection"
+        },
+        {
+            "parameters": {
+                "jsCode": "// Extract cargo data from webhook payload\nconst event = $input.item.json.event;\nconst table = $input.item.json.table;\nconst record = $input.item.json.record;\nconst timestamp = $input.item.json.timestamp;\nconst cargoId = $input.item.json.cargoId || record?.id;\nconst cargo = $input.item.json.cargo || record;\n\nreturn {\n  json: {\n    event,\n    table,\n    cargoId: cargoId || cargo?.id,\n    cargoDescription: cargo?.description || record?.description,\n    cargoType: cargo?.type || record?.type,\n    cargoStatus: cargo?.status || record?.status,\n    weight: cargo?.weight || record?.weight,\n    containerCount: cargo?.containerCount || record?.containerCount,\n    shipper: cargo?.shipper || record?.shipper,\n    consignee: cargo?.consignee || record?.consignee,\n    vesselId: cargo?.vesselId || record?.vesselId,\n    timestamp,\n  }\n};"
+            },
+            "id": "d2f3a4b5-6c7d-8e9f-0a1b-2c3d4e5f6a7b",
+            "name": "Extract Cargo Data",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                460,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "string": [
+                        {
+                            "value1": "={{ $json.cargoStatus }}",
+                            "operation": "equals",
+                            "value2": "inspected"
+                        }
+                    ]
+                }
+            },
+            "id": "e3a4b5c6-7d8e-9f0a-1b2c-3d4e5f6a7b8c",
+            "name": "Check Inspection Status",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 1,
+            "position": [
+                680,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "number": [
+                        {
+                            "value1": "={{ $json.weight }}",
+                            "operation": "larger",
+                            "value2": 10000
+                        }
+                    ]
+                }
+            },
+            "id": "f4a5b6c7-8d9e-0f1a-2b3c-4d5e6f7a8b9c",
+            "name": "Check Weight Threshold",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 1,
+            "position": [
+                900,
+                200
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "=http://host.docker.internal:3000/api/n8n/callback",
+                "authentication": "none",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={\n  \"workflowId\": \"{{ $workflow.id }}\",\n  \"workflowName\": \"{{ $workflow.name }}\",\n  \"status\": \"processing\",\n  \"entityType\": \"cargo\",\n  \"entityId\": \"{{ $node['Extract Cargo Data'].json.cargoId }}\",\n  \"updates\": {\n    \"status\": \"heavy_cargo_review\",\n    \"workflow_step\": \"heavy_cargo_processing\"\n  },\n  \"result\": {\n    \"cargoDescription\": \"{{ $node['Extract Cargo Data'].json.cargoDescription }}\",\n    \"weight\": \"{{ $node['Extract Cargo Data'].json.weight }}\",\n    \"containerCount\": \"{{ $node['Extract Cargo Data'].json.containerCount }}\"\n  }\n}",
+                "options": {
+                    "headers": {
+                        "entries": [
+                            {
+                                "name": "x-callback-secret",
+                                "value": "22c06c0d3bef1c9d4f8e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "a5b6c7d8-9e0f-1a2b-3c4d-5e6f7a8b9c0d",
+            "name": "Update App - Heavy Cargo",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1120,
+                100
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "=http://host.docker.internal:3000/api/n8n/callback",
+                "authentication": "none",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={\n  \"workflowId\": \"{{ $workflow.id }}\",\n  \"workflowName\": \"{{ $workflow.name }}\",\n  \"status\": \"processing\",\n  \"entityType\": \"cargo\",\n  \"entityId\": \"{{ $node['Extract Cargo Data'].json.cargoId }}\",\n  \"updates\": {\n    \"status\": \"standard_review\",\n    \"workflow_step\": \"standard_processing\"\n  },\n  \"result\": {\n    \"cargoDescription\": \"{{ $node['Extract Cargo Data'].json.cargoDescription }}\",\n    \"weight\": \"{{ $node['Extract Cargo Data'].json.weight }}\",\n    \"containerCount\": \"{{ $node['Extract Cargo Data'].json.containerCount }}\"\n  }\n}",
+                "options": {
+                    "headers": {
+                        "entries": [
+                            {
+                                "name": "x-callback-secret",
+                                "value": "22c06c0d3bef1c9d4f8e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "b6c7d8e9-0f1a-2b3c-4d5e-6f7a8b9c0d1e",
+            "name": "Update App - Standard Cargo",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1120,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={\n  \"success\": true,\n  \"message\": \"Cargo inspection workflow initiated\",\n  \"cargoId\": \"{{ $node['Extract Cargo Data'].json.cargoId }}\",\n  \"cargoDescription\": \"{{ $node['Extract Cargo Data'].json.cargoDescription }}\",\n  \"processType\": \"{{ $json.status }}\"\n}",
+                "options": {}
+            },
+            "id": "c7d8e9f0-1a2b-3c4d-5e6f-7a8b9c0d1e2f",
+            "name": "Respond to Webhook",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                1340,
+                200
+            ]
+        }
+    ],
+    "pinData": {},
+    "connections": {
+        "Webhook - Cargo Inspection": {
+            "main": [
+                [
+                    {
+                        "node": "Extract Cargo Data",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Extract Cargo Data": {
+            "main": [
+                [
+                    {
+                        "node": "Check Inspection Status",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Check Inspection Status": {
+            "main": [
+                [
+                    {
+                        "node": "Check Weight Threshold",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Check Weight Threshold": {
+            "main": [
+                [
+                    {
+                        "node": "Update App - Heavy Cargo",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Update App - Standard Cargo",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Update App - Heavy Cargo": {
+            "main": [
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Update App - Standard Cargo": {
+            "main": [
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "active": false,
+    "settings": {
+        "executionOrder": "v1"
+    },
+    "versionId": "1",
+    "id": "cargo-inspection-workflow",
+    "meta": {
+        "instanceId": "your-instance-id"
+    },
+    "tags": []
+}
+

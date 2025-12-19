@@ -1,0 +1,280 @@
+{
+    "name": "Customs Clearance Workflow",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "customs-clearance",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "g1h2i3j4-5k6l-7m8n-9o0p-1q2r3s4t5u6v",
+            "name": "Webhook - Customs Declaration",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1.1,
+            "position": [
+                240,
+                300
+            ],
+            "webhookId": "customs-clearance"
+        },
+        {
+            "parameters": {
+                "jsCode": "// Extract customs entry data from webhook payload\nconst event = $input.item.json.event;\nconst table = $input.item.json.table;\nconst record = $input.item.json.record;\nconst timestamp = $input.item.json.timestamp;\nconst customsEntryId = $input.item.json.customsEntryId || record?.id;\nconst customsEntry = $input.item.json.customsEntry || record;\n\nreturn {\n  json: {\n    event,\n    table,\n    customsEntryId: customsEntryId || customsEntry?.id,\n    declarationNumber: customsEntry?.declarationNumber || record?.declarationNumber,\n    declarationType: customsEntry?.declarationType || record?.declarationType,\n    hsCode: customsEntry?.hsCode || record?.hsCode,\n    totalValue: customsEntry?.totalValue || record?.totalValue,\n    currency: customsEntry?.currency || record?.currency,\n    dutyAmount: customsEntry?.dutyAmount || record?.dutyAmount,\n    taxAmount: customsEntry?.taxAmount || record?.taxAmount,\n    status: customsEntry?.status || record?.status,\n    riskLevel: customsEntry?.riskLevel || record?.riskLevel,\n    inspectionRequired: customsEntry?.inspectionRequired || record?.inspectionRequired,\n    cargoId: customsEntry?.cargoId || record?.cargoId,\n    timestamp,\n  }\n};"
+            },
+            "id": "h2i3j4k5-6l7m-8n9o-0p1q-2r3s4t5u6v7w",
+            "name": "Extract Customs Data",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                460,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "string": [
+                        {
+                            "value1": "={{ $json.riskLevel }}",
+                            "operation": "equals",
+                            "value2": "high"
+                        }
+                    ]
+                }
+            },
+            "id": "i3j4k5l6-7m8n-9o0p-1q2r-3s4t5u6v7w8x",
+            "name": "Check Risk Level",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 1,
+            "position": [
+                680,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "boolean": [
+                        {
+                            "value1": "={{ $json.inspectionRequired }}",
+                            "value2": true
+                        }
+                    ]
+                }
+            },
+            "id": "j4k5l6m7-8n9o-0p1q-2r3s-4t5u6v7w8x9y",
+            "name": "Check Inspection Required",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 1,
+            "position": [
+                900,
+                200
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "=http://host.docker.internal:3000/api/n8n/callback",
+                "authentication": "none",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={\n  \"workflowId\": \"{{ $workflow.id }}\",\n  \"workflowName\": \"{{ $workflow.name }}\",\n  \"status\": \"processing\",\n  \"entityType\": \"customs_entries\",\n  \"entityId\": \"{{ $node['Extract Customs Data'].json.customsEntryId }}\",\n  \"updates\": {\n    \"status\": \"inspection_required\",\n    \"workflow_step\": \"high_risk_inspection\"\n  },\n  \"result\": {\n    \"declarationNumber\": \"{{ $node['Extract Customs Data'].json.declarationNumber }}\",\n    \"riskLevel\": \"{{ $node['Extract Customs Data'].json.riskLevel }}\",\n    \"totalValue\": \"{{ $node['Extract Customs Data'].json.totalValue }}\"\n  }\n}",
+                "options": {
+                    "headers": {
+                        "entries": [
+                            {
+                                "name": "x-callback-secret",
+                                "value": "22c06c0d3bef1c9d4f8e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "k5l6m7n8-9o0p-1q2r-3s4t-5u6v7w8x9y0z",
+            "name": "Update App - Inspection Required",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1120,
+                100
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "=http://host.docker.internal:3000/api/n8n/callback",
+                "authentication": "none",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={\n  \"workflowId\": \"{{ $workflow.id }}\",\n  \"workflowName\": \"{{ $workflow.name }}\",\n  \"status\": \"processing\",\n  \"entityType\": \"customs_entries\",\n  \"entityId\": \"{{ $node['Extract Customs Data'].json.customsEntryId }}\",\n  \"updates\": {\n    \"status\": \"review_required\",\n    \"workflow_step\": \"high_risk_review\"\n  },\n  \"result\": {\n    \"declarationNumber\": \"{{ $node['Extract Customs Data'].json.declarationNumber }}\",\n    \"riskLevel\": \"{{ $node['Extract Customs Data'].json.riskLevel }}\",\n    \"totalValue\": \"{{ $node['Extract Customs Data'].json.totalValue }}\"\n  }\n}",
+                "options": {
+                    "headers": {
+                        "entries": [
+                            {
+                                "name": "x-callback-secret",
+                                "value": "22c06c0d3bef1c9d4f8e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "l6m7n8o9-0p1q-2r3s-4t5u-6v7w8x9y0z1a",
+            "name": "Update App - Review Required",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1120,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "=http://host.docker.internal:3000/api/n8n/callback",
+                "authentication": "none",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={\n  \"workflowId\": \"{{ $workflow.id }}\",\n  \"workflowName\": \"{{ $workflow.name }}\",\n  \"status\": \"processing\",\n  \"entityType\": \"customs_entries\",\n  \"entityId\": \"{{ $node['Extract Customs Data'].json.customsEntryId }}\",\n  \"updates\": {\n    \"status\": \"standard_clearance\",\n    \"workflow_step\": \"standard_processing\"\n  },\n  \"result\": {\n    \"declarationNumber\": \"{{ $node['Extract Customs Data'].json.declarationNumber }}\",\n    \"riskLevel\": \"{{ $node['Extract Customs Data'].json.riskLevel }}\",\n    \"totalValue\": \"{{ $node['Extract Customs Data'].json.totalValue }}\"\n  }\n}",
+                "options": {
+                    "headers": {
+                        "entries": [
+                            {
+                                "name": "x-callback-secret",
+                                "value": "22c06c0d3bef1c9d4f8e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "m7n8o9p0-1q2r-3s4t-5u6v-7w8x9y0z1a2b",
+            "name": "Update App - Standard Clearance",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1120,
+                500
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={\n  \"success\": true,\n  \"message\": \"Customs clearance workflow initiated\",\n  \"customsEntryId\": \"{{ $node['Extract Customs Data'].json.customsEntryId }}\",\n  \"declarationNumber\": \"{{ $node['Extract Customs Data'].json.declarationNumber }}\",\n  \"processType\": \"{{ $json.workflow_step }}\"\n}",
+                "options": {}
+            },
+            "id": "n8o9p0q1-2r3s-4t5u-6v7w-8x9y0z1a2b3c",
+            "name": "Respond to Webhook",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                1340,
+                300
+            ]
+        }
+    ],
+    "pinData": {},
+    "connections": {
+        "Webhook - Customs Declaration": {
+            "main": [
+                [
+                    {
+                        "node": "Extract Customs Data",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Extract Customs Data": {
+            "main": [
+                [
+                    {
+                        "node": "Check Risk Level",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Check Risk Level": {
+            "main": [
+                [
+                    {
+                        "node": "Check Inspection Required",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Update App - Standard Clearance",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Check Inspection Required": {
+            "main": [
+                [
+                    {
+                        "node": "Update App - Inspection Required",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Update App - Review Required",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Update App - Inspection Required": {
+            "main": [
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Update App - Review Required": {
+            "main": [
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Update App - Standard Clearance": {
+            "main": [
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "active": false,
+    "settings": {
+        "executionOrder": "v1"
+    },
+    "versionId": "1",
+    "id": "customs-clearance-workflow",
+    "meta": {
+        "instanceId": "your-instance-id"
+    },
+    "tags": []
+}
+

@@ -1,0 +1,203 @@
+{
+    "name": "Approval Chain Workflow",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "approval-chain",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+            "name": "Webhook - Approval Request",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1.1,
+            "position": [
+                240,
+                300
+            ],
+            "webhookId": "approval-chain"
+        },
+        {
+            "parameters": {
+                "jsCode": "// Extract approval data from webhook payload\nconst event = $input.item.json.event;\nconst table = $input.item.json.table;\nconst record = $input.item.json.record;\nconst timestamp = $input.item.json.timestamp;\nconst approvalId = $input.item.json.approvalId || record?.id;\nconst approval = $input.item.json.approval || record;\n\nreturn {\n  json: {\n    event,\n    table,\n    approvalId: approvalId || approval?.id,\n    approvalType: approval?.type || record?.type,\n    referenceId: approval?.referenceId || record?.referenceId,\n    status: approval?.status || record?.status,\n    level: approval?.level || record?.level || 1,\n    requestedBy: approval?.requestedBy || record?.requestedBy,\n    nextApprover: approval?.nextApprover || record?.nextApprover,\n    amount: approval?.amount || record?.amount,\n    comments: approval?.comments || record?.comments,\n    timestamp,\n  }\n};"
+            },
+            "id": "b2c3d4e5-6f7a-8b9c-0d1e-2f3a4b5c6d7e",
+            "name": "Extract Approval Data",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                460,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "number": [
+                        {
+                            "value1": "={{ $json.amount }}",
+                            "operation": "larger",
+                            "value2": 100000
+                        }
+                    ]
+                }
+            },
+            "id": "c3d4e5f6-7a8b-9c0d-1e2f-3a4b5c6d7e8f",
+            "name": "Check Amount Threshold",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 1,
+            "position": [
+                680,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "=http://host.docker.internal:3000/api/n8n/callback",
+                "authentication": "none",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={\n  \"workflowId\": \"{{ $workflow.id }}\",\n  \"workflowName\": \"{{ $workflow.name }}\",\n  \"status\": \"processing\",\n  \"entityType\": \"approvals\",\n  \"entityId\": \"{{ $node['Extract Approval Data'].json.approvalId }}\",\n  \"updates\": {\n    \"status\": \"pending\",\n    \"workflow_step\": \"high_value_approval\",\n    \"level\": 2\n  },\n  \"result\": {\n    \"approvalType\": \"{{ $node['Extract Approval Data'].json.approvalType }}\",\n    \"amount\": \"{{ $node['Extract Approval Data'].json.amount }}\",\n    \"requiresSeniorApproval\": true\n  }\n}",
+                "options": {
+                    "headers": {
+                        "entries": [
+                            {
+                                "name": "x-callback-secret",
+                                "value": "22c06c0d3bef1c9d4f8e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "d4e5f6a7-8b9c-0d1e-2f3a-4b5c6d7e8f9a",
+            "name": "Update App - High Value",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                900,
+                200
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "=http://host.docker.internal:3000/api/n8n/callback",
+                "authentication": "none",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={\n  \"workflowId\": \"{{ $workflow.id }}\",\n  \"workflowName\": \"{{ $workflow.name }}\",\n  \"status\": \"processing\",\n  \"entityType\": \"approvals\",\n  \"entityId\": \"{{ $node['Extract Approval Data'].json.approvalId }}\",\n  \"updates\": {\n    \"status\": \"pending\",\n    \"workflow_step\": \"standard_approval\",\n    \"level\": 1\n  },\n  \"result\": {\n    \"approvalType\": \"{{ $node['Extract Approval Data'].json.approvalType }}\",\n    \"amount\": \"{{ $node['Extract Approval Data'].json.amount }}\",\n    \"requiresSeniorApproval\": false\n  }\n}",
+                "options": {
+                    "headers": {
+                        "entries": [
+                            {
+                                "name": "x-callback-secret",
+                                "value": "22c06c0d3bef1c9d4f8e7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "e5f6a7b8-9c0d-1e2f-3a4b-5c6d7e8f9a0b",
+            "name": "Update App - Standard Approval",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                900,
+                400
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={\n  \"success\": true,\n  \"message\": \"Approval chain workflow initiated\",\n  \"approvalId\": \"{{ $node['Extract Approval Data'].json.approvalId }}\",\n  \"approvalType\": \"{{ $node['Extract Approval Data'].json.approvalType }}\",\n  \"processType\": \"{{ $json.workflow_step }}\"\n}",
+                "options": {}
+            },
+            "id": "f6a7b8c9-0d1e-2f3a-4b5c-6d7e8f9a0b1c",
+            "name": "Respond to Webhook",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                1120,
+                300
+            ]
+        }
+    ],
+    "pinData": {},
+    "connections": {
+        "Webhook - Approval Request": {
+            "main": [
+                [
+                    {
+                        "node": "Extract Approval Data",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Extract Approval Data": {
+            "main": [
+                [
+                    {
+                        "node": "Check Amount Threshold",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Check Amount Threshold": {
+            "main": [
+                [
+                    {
+                        "node": "Update App - High Value",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Update App - Standard Approval",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Update App - High Value": {
+            "main": [
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Update App - Standard Approval": {
+            "main": [
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "active": false,
+    "settings": {
+        "executionOrder": "v1"
+    },
+    "versionId": "1",
+    "id": "approval-chain-workflow",
+    "meta": {
+        "instanceId": "your-instance-id"
+    },
+    "tags": []
+}
+
